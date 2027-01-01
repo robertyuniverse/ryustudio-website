@@ -13,7 +13,7 @@ e = lambda s: html.escape(s, quote=True)
 
 
 def get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; ryustudio.co monthly update)", "Accept-Language": "en"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "en"})
     with urllib.request.urlopen(req, timeout=40) as r:
         return r.read()
 
@@ -104,6 +104,24 @@ def block(text, key):
     return m
 
 
+def write_llms(text):
+    """llms.txt: a plain summary for AI tools, rebuilt from the page so it never goes out of date."""
+    plain = lambda s: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", s))).strip()
+    out = ["# Robert's YUniverse", "", "> Robert's YUniverse is a podcast and food series about Korean food, K-culture, global business and the future of pet health, hosted by Robert Yu.", "",
+           "Robert Yu is the CEO of Yuyu Pharma and the founder of Yuyu Ventures.", "", "## Links", "",
+           "- [Website](https://ryustudio.co/)", f"- [YouTube channel]({CHANNEL.rstrip('/')})", "- [Contact](https://ryustudio.co/#about)"]
+    for sec in re.findall(r'<section id="[a-z]+" class="shelf".*?</section>', text, re.S):
+        rows = []
+        for url, body in re.findall(r'<li[^>]*>\s*<a href="(https://www\.youtube\.com/[^"]+)"[^>]*>(.*?)</a>', sec, re.S):
+            spans = [(c, plain(t)) for c, t in re.findall(r'<span(?: class="(\w+)")?>(.*?)</span>', body, re.S)]
+            name = next(t for c, t in spans if c in ("name", "") and t)
+            line = next((t for c, t in spans if c == "line"), "")
+            rows.append(f"- [{name}]({url})" + (f": {line}" if line else ""))
+        if rows:
+            out += ["", "## " + plain(re.search(r"<h2.*?</h2>", sec, re.S)[0]), ""] + rows
+    (ROOT / "llms.txt").write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
 def main():
     f = ROOT / "index.html"
     text = f.read_text(encoding="utf-8")
@@ -128,6 +146,7 @@ def main():
         m = block(text, key)
         text = text[:m.start(2)] + "\n".join(cards) + text[m.end(2):]
     f.write_text(text, encoding="utf-8")
+    write_llms(text)
     for folder in ("video", "shorts"):  # pictures no longer used
         for p in (ROOT / "assets" / folder).glob("*.webp"):
             if f"assets/{folder}/{p.name}" not in text:
